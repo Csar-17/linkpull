@@ -1,0 +1,10 @@
+[package]
+name = "linkpull-extractors"
+version = "0.1.0"
+edition = "2024"
+description = "Extractores de enlaces y metadatos de video para LinkPull"
+license = "MIT"
+
+[dependencies]
+linkpull-core = { path = "../core" }
+# Crates previstos: scraper, regex, url, serde_json

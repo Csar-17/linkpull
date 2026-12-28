@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release-windows:
+    name: Build Windows Release (x86_64-pc-windows-msvc)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build workspace release binaries
+        run: cargo build --release --workspace --target x86_64-pc-windows-msvc
+
+      - name: Upload executable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linkpull-windows-x86_64
+          path: |
+            target/x86_64-pc-windows-msvc/release/linkpull.exe
+            target/x86_64-pc-windows-msvc/release/linkpull-gui.exe
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/x86_64-pc-windows-msvc/release/linkpull.exe
+            target/x86_64-pc-windows-msvc/release/linkpull-gui.exe

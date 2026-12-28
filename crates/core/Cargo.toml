@@ -1,0 +1,9 @@
+[package]
+name = "linkpull-core"
+version = "0.1.0"
+edition = "2024"
+description = "Núcleo de descarga, cola y muxing de medios para LinkPull"
+license = "MIT"
+
+[dependencies]
+# Crates previstos: reqwest, tokio, serde, serde_json, thiserror

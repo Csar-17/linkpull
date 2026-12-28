@@ -1,0 +1,11 @@
+[package]
+name = "linkpull-gui"
+version = "0.1.0"
+edition = "2024"
+description = "Interfaz gráfica nativa para LinkPull"
+license = "MIT"
+
+[dependencies]
+linkpull-core = { path = "../core" }
+linkpull-extractors = { path = "../extractors" }
+# Crates previstos: eframe / egui, tokio, rfd

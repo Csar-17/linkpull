@@ -1,0 +1,15 @@
+[package]
+name = "linkpull-cli"
+version = "0.1.0"
+edition = "2024"
+description = "Interfaz de línea de comandos para LinkPull"
+license = "MIT"
+
+[[bin]]
+name = "linkpull"
+path = "src/main.rs"
+
+[dependencies]
+linkpull-core = { path = "../core" }
+linkpull-extractors = { path = "../extractors" }
+# Crates previstos: clap, tokio
