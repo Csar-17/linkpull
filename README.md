@@ -1,4 +1,4 @@
-# LinkPull v0.1
+# LinkPull v0.1.2
 
 Aplicación de escritorio para Windows x64 que descarga vídeo y audio mediante herramientas externas. Interfaz en español, tema oscuro, renderizado OpenGL con Glow y cola en memoria. Sin anuncios, telemetría ni instalaciones automáticas.
 

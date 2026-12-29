@@ -13,7 +13,7 @@ fn main() -> eframe::Result {
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("LinkPull v0.1")
+            .with_title(concat!("LinkPull v", env!("CARGO_PKG_VERSION")))
             .with_inner_size([920.0, 690.0])
             .with_min_inner_size([740.0, 520.0])
             .with_icon(icon.clone()),

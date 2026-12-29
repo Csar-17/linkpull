@@ -124,7 +124,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.image((self.logo.id(), vec2(38.0, 38.0)));
                     ui.label(RichText::new("LinkPull").strong().size(24.0));
-                    ui.label(caption("v0.1"));
+                    ui.label(caption(concat!("v", env!("CARGO_PKG_VERSION"))));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.button("Ajustes").clicked() {
                             self.settings = true;

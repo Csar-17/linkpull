@@ -69,6 +69,7 @@ enum Event {
     Transfer(Phase, Progress),
     Phase(Phase),
     File(PathBuf),
+    AlreadyDownloaded,
     Log(String),
     Error(String),
     Done(Result<Option<u64>, String>),
@@ -116,14 +117,29 @@ fn parse_line(line: &str) -> Event {
     }
 }
 
+fn already_downloaded_path(line: &str) -> Option<&Path> {
+    let message = line.strip_prefix("[download] ")?;
+    let path = message
+        .strip_suffix(" has already been downloaded")
+        .or_else(|| message.strip_suffix(" has already been downloaded and merged"))?;
+    let path = path.trim().trim_matches('"');
+    (!path.is_empty()).then(|| Path::new(path))
+}
+
+#[derive(Default)]
+struct OutputFiles {
+    file: Option<PathBuf>,
+    existing: Option<PathBuf>,
+}
+
 fn read_lines(
     stream: impl Read,
     dir: &Path,
     notify: &impl Fn(Event),
-) -> Result<Option<PathBuf>, String> {
+) -> Result<OutputFiles, String> {
     let mut reader = BufReader::new(stream);
     let mut bytes = Vec::new();
-    let mut last_file = None;
+    let mut files = OutputFiles::default();
     loop {
         bytes.clear();
         if reader
@@ -138,10 +154,13 @@ fn read_lines(
         if line.is_empty() {
             continue;
         }
+        if let Some(path) = already_downloaded_path(line) {
+            files.existing = Some(path.to_owned());
+        }
         match parse_line(line) {
             Event::File(path) => match media_file(dir, &path) {
                 Some(path) => {
-                    last_file = Some(path.clone());
+                    files.file = Some(path.clone());
                     notify(Event::File(path));
                 }
                 None => notify(Event::Error(
@@ -151,7 +170,7 @@ fn read_lines(
             event => notify(event),
         }
     }
-    Ok(last_file)
+    Ok(files)
 }
 
 fn final_size(path: &Path) -> Option<u64> {
@@ -159,6 +178,26 @@ fn final_size(path: &Path) -> Option<u64> {
         .ok()
         .filter(|m| m.is_file())
         .map(|m| m.len())
+}
+
+fn complete_download(
+    dir: &Path,
+    out: OutputFiles,
+    err: OutputFiles,
+    notify: &impl Fn(Event),
+) -> Option<u64> {
+    // LP_FILE identifica el resultado final. El aviso puede referirse a una
+    // pista intermedia o llegar por la otra tubería en cualquier orden.
+    let existing = out.existing.or(err.existing);
+    let file = out.file.or(err.file).or_else(|| {
+        let path = media_file(dir, existing.as_deref()?)?;
+        notify(Event::File(path.clone()));
+        Some(path)
+    })?;
+    if existing.as_ref() == Some(&file) {
+        notify(Event::AlreadyDownloaded);
+    }
+    final_size(&file)
 }
 
 fn run(
@@ -173,17 +212,15 @@ fn run(
         .map_err(|e| format!("No se pudo iniciar yt-dlp. {e}"))?;
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
-    let result = thread::scope(|scope| {
+    let (out, err) = thread::scope(|scope| {
         let err = scope.spawn(|| read_lines(stderr, dir, notify));
         let out = read_lines(stdout, dir, notify);
-        let err = err.join().unwrap();
-        Ok::<_, String>(out?.or(err?))
+        (out, err.join().unwrap())
     });
     let status = child.wait().map_err(|e| e.to_string())?;
-    let last_file = result?;
     if status.success() {
         // Medir tras el cierre de yt-dlp, fuera del hilo de la interfaz.
-        Ok(last_file.as_deref().and_then(final_size))
+        Ok(complete_download(dir, out?, err?, notify))
     } else {
         Err(format!("yt-dlp terminó con {status}."))
     }
@@ -201,10 +238,19 @@ pub struct Item {
     pub count: usize,
     pub log: VecDeque<String>,
     pub error: Option<String>,
+    already_downloaded: bool,
     task: Option<Task>,
 }
 
 impl Item {
+    pub fn status_label(&self) -> &'static str {
+        if self.phase == Phase::Complete && self.already_downloaded {
+            "Completado · Ya existía en disco"
+        } else {
+            self.phase.label()
+        }
+    }
+
     pub fn card_title(&self) -> &str {
         if self.title != self.link && !self.title.trim().is_empty() {
             return &self.title;
@@ -246,6 +292,7 @@ impl Item {
                 self.file = Some(path);
                 self.count += 1;
             }
+            Event::AlreadyDownloaded => self.already_downloaded = true,
             Event::Log(line) => self.log(line),
             Event::Error(error) => {
                 self.log(error.clone());
@@ -292,6 +339,7 @@ impl Item {
             self.phase = Phase::Queued;
             self.progress = Progress::default();
             self.file = None;
+            self.already_downloaded = false;
             self.count = 0;
             self.error = None;
             self.log.clear();
@@ -330,6 +378,7 @@ impl Queue {
             phase: Phase::Queued,
             progress: Progress::default(),
             file: None,
+            already_downloaded: false,
             count: 0,
             task: None,
             log: VecDeque::new(),
@@ -393,6 +442,85 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_existing_file_notices_without_truncating_the_path() {
+        let path = Path::new(r"C:\Mis vídeos\Un título [616+140].mp4");
+        for line in [
+            r"[download] C:\Mis vídeos\Un título [616+140].mp4 has already been downloaded",
+            r#"[download] "C:\Mis vídeos\Un título [616+140].mp4" has already been downloaded and merged"#,
+        ] {
+            assert_eq!(already_downloaded_path(line), Some(path));
+        }
+        assert_eq!(
+            already_downloaded_path("ERROR: has already been downloaded"),
+            None
+        );
+        assert_eq!(
+            already_downloaded_path("[download] Destination: it has already been downloaded.mp4"),
+            None
+        );
+    }
+
+    fn item_from_output(dir: &Path, stdout: &str, stderr: &str) -> Item {
+        let mut queue = Queue::new(|| {});
+        let link = "https://example.com";
+        queue.add(link.into(), link.into(), dir.into(), Options::default());
+        let id = queue.items[0].id;
+        let notify = |event| queue.tx.send((id, event)).unwrap();
+        let out = read_lines(stdout.as_bytes(), dir, &notify).unwrap();
+        let err = read_lines(stderr.as_bytes(), dir, &notify).unwrap();
+        let size = complete_download(dir, out, err, &notify);
+        notify(Event::Done(Ok(size)));
+        queue.poll(&Tools::default(), 1);
+        queue.items.pop().unwrap()
+    }
+
+    #[test]
+    fn existing_file_without_lp_file_keeps_path_and_real_size_until_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Vídeo & sonido.mp4");
+        fs::File::create(&path).unwrap().set_len(1_572_864).unwrap();
+        let line = format!(
+            "[download] {} has already been downloaded\r\n",
+            path.display()
+        );
+        let mut item = item_from_output(dir.path(), "", &line);
+        assert_eq!(item.phase, Phase::Complete);
+        assert_eq!(item.status_label(), "Completado · Ya existía en disco");
+        assert_eq!(item.file.as_ref(), Some(&path));
+        assert_eq!(item.count, 1);
+        assert_eq!(item.card_title(), "Vídeo & sonido.mp4");
+        assert_eq!(item.progress.percent, Some(100.0));
+        assert_eq!(item.progress.size_mib, Some(1.5));
+        assert!(!item.progress.estimated);
+
+        item.retry();
+        item.update(Event::File(path));
+        item.update(Event::Done(Ok(None)));
+        assert_eq!(item.status_label(), "Completado");
+    }
+
+    #[test]
+    fn existing_track_does_not_mark_a_new_output_or_bypass_destination_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let track = dir.path().join("vídeo.f137.mp4");
+        let file = dir.path().join("vídeo.mp4");
+        fs::write(&track, [0]).unwrap();
+        fs::write(&file, [0; 10]).unwrap();
+        let notice = format!("[download] {} has already been downloaded", track.display());
+        let output = format!("LP_FILE|{}", serde_json::to_string(&file).unwrap());
+        let item = item_from_output(dir.path(), &output, &notice);
+        assert_eq!(item.status_label(), "Completado");
+        assert_eq!(item.file, Some(file));
+        assert_eq!(item.count, 1);
+        assert_eq!(item.progress.size_mib, Some(10.0 / MIB));
+
+        let other = tempfile::tempdir().unwrap();
+        let item = item_from_output(other.path(), &notice, "");
+        assert_eq!(item.phase, Phase::Error);
+        assert!(item.file.is_none());
+    }
 
     #[test]
     fn parses_download_audio_unknown_estimate_and_merge() {

@@ -152,7 +152,7 @@ fn progress(ui: &mut Ui, item: &Item) {
         _ => TEAL,
     };
     ui.horizontal_wrapped(|ui| {
-        ui.colored_label(color, item.phase.label());
+        ui.colored_label(color, item.status_label());
         ui.label(caption(item.options.preset.label()));
         if let Some(h) = item.options.resolution {
             ui.label(caption(&format!("{h}p exactos")));

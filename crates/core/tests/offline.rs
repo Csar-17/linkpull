@@ -54,10 +54,19 @@ fn fixture(args: &[String]) {
     } else {
         let dir = &args[args.iter().position(|a| a == "-P").unwrap() + 1];
         let file = Path::new(dir).join("vídeo & sonido.mp4");
-        fs::File::create(&file).unwrap().set_len(2_621_440).unwrap();
-        eprintln!("LP_PROGRESS|avc1|100|NA|0|10485760|NA");
-        eprintln!("LP_PROGRESS|none|100|NA|0|3670016|NA");
-        eprintln!("LP_POST|Merger|started");
+        if file.exists() {
+            assert!(has("--no-quiet"));
+            eprintln!(
+                "[download] {} has already been downloaded and merged",
+                file.display()
+            );
+            eprintln!("LP_POST|VideoRemuxer|started");
+        } else {
+            fs::File::create(&file).unwrap().set_len(2_621_440).unwrap();
+            eprintln!("LP_PROGRESS|avc1|100|NA|0|10485760|NA");
+            eprintln!("LP_PROGRESS|none|100|NA|0|3670016|NA");
+            eprintln!("LP_POST|Merger|started");
+        }
         println!("LP_FILE|{}", serde_json::to_string(&file).unwrap());
     }
 }
@@ -109,6 +118,7 @@ fn exercise_queue() {
     assert_eq!(queue.items[0].progress.percent, Some(23.5));
     assert_eq!(queue.items[1].phase, Phase::Queued);
     wait_for(&mut queue, 1, Phase::Complete, 2);
+    assert_eq!(queue.items[1].status_label(), "Completado");
     assert_eq!(queue.items[1].card_title(), "vídeo & sonido.mp4");
     assert_eq!(queue.items[1].progress.size_mib, Some(2.5));
     assert_eq!(
@@ -126,7 +136,12 @@ fn exercise_queue() {
     queue.items[2].link = URL.into();
     queue.items[2].retry();
     wait_for(&mut queue, 2, Phase::Complete, 1);
+    let existing = &queue.items[2];
+    assert_eq!(existing.status_label(), "Completado · Ya existía en disco");
+    assert_eq!(existing.file, queue.items[1].file);
+    assert_eq!(existing.count, 1);
+    assert_eq!(existing.progress.size_mib, Some(2.5));
     println!(
-        "OK · Detección, análisis, progreso, límites 1/2, cancelación del árbol, error y reintento"
+        "OK · Detección, análisis, progreso, límites 1/2, cancelación del árbol, error y reintento con archivo existente"
     );
 }

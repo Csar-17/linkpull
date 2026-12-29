@@ -204,6 +204,8 @@ pub fn download_command(
         DOWNLOAD,
         "--progress-template",
         POSTPROCESS,
+        // --print silencia por defecto los avisos de archivos ya descargados.
+        "--no-quiet",
         "--print",
         "after_move:LP_FILE|%(filepath)j",
         "--windows-filenames",
@@ -336,6 +338,7 @@ mod tests {
                 assert_eq!(args.contains(&"--no-playlist"), !playlist);
                 assert_eq!(args.contains(&"--playlist-items"), !playlist);
                 assert!(args.contains(&TEMPLATE));
+                assert!(args.contains(&"--no-quiet"));
                 assert!(args.contains(&DOWNLOAD) && args.contains(&POSTPROCESS));
                 assert!(!args.contains(&"/c") && !args.contains(&"cmd.exe"));
                 let expected = match preset {
