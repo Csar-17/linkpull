@@ -4,6 +4,10 @@ Aplicación de escritorio para Windows x64 que descarga vídeo y audio mediante 
 
 ## Primer uso
 
+> **Nota sobre Windows SmartScreen:** los ejecutables de *Releases* no incluyen firma digital comercial, por lo que Windows puede mostrar una advertencia al abrirlos por primera vez (*Más información → Ejecutar de todas formas*). El código fuente completo está disponible en este repositorio si prefieres compilarlo tú mismo.
+
+> **Requisitos externos:** `linkpull` no incluye ni descarga automáticamente `yt-dlp.exe` ni `ffmpeg.exe`. Puedes instalarlos con `winget install yt-dlp.yt-dlp` (suele incluir `ffmpeg`) o colocar ambos `.exe` junto a `linkpull.exe` para uso portable.
+
 1. Abre `linkpull.exe`. Necesitas [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/latest) para analizar y descargar. Instala también [FFmpeg](https://ffmpeg.org/download.html) si quieres combinar pistas, convertir a MP3 o incrustar subtítulos y portadas. Conserva `ffprobe.exe` junto a `ffmpeg.exe` si viene en tu distribución.
 2. En **Ajustes** selecciona los ejecutables de confianza o colócalos junto a la aplicación. LinkPull prueba primero las rutas manuales, luego la carpeta de la aplicación y finalmente las entradas absolutas del `PATH`. **Volver a buscar** repite la detección. Reinicia la aplicación si cambiaste el `PATH` de Windows.
 3. Pega un enlace HTTP o HTTPS con **Ctrl+V**. Pulsa **Enter** o **Analizar** para consultar el título, canal, duración, plataforma y resoluciones disponibles. Al cambiar el enlace se cancela el análisis anterior. Puedes descargar directamente si ya sabes qué preset usar.
@@ -46,3 +50,10 @@ cargo build --release --locked --bin linkpull
 Las pruebas del núcleo son locales. La de integración utiliza su propio ejecutable como herramienta simulada para comprobar la comunicación por tuberías, el progreso, la concurrencia y la cancelación de procesos. La prueba de red de ejemplo del esqueleto permanece ignorada.
 
 El paquete `linkpull-core` contiene el motor y `linkpull-gui` genera `linkpull.exe`. Los paquetes `linkpull-cli` y `linkpull-extractors` se conservan como esqueleto para trabajo futuro. La publicación de Windows solo incluye la aplicación gráfica.
+
+## Otras herramientas de la suite
+
+- [`fastview`](https://github.com/Csar-17/fastview) — visor de imágenes ligero (`glow`).
+- [`fastshot`](https://github.com/Csar-17/fastshot) — capturas nativas Win32 con *Pin to screen*.
+- [`cleanboot`](https://github.com/Csar-17/cleanboot) — gestor reversible de inicio, tareas y servicios.
+- [`logpeek`](https://github.com/Csar-17/logpeek) — visor de logs pesados *(en pausa en `v0.1.0`)*.
