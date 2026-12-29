@@ -1,34 +1,48 @@
-# LinkPull
+# LinkPull v0.1
 
-Descargador nativo de videos por enlace para Windows organizado como un workspace Cargo con CLI y GUI.
+Aplicación de escritorio para Windows x64 que descarga vídeo y audio mediante herramientas externas. Interfaz en español, tema oscuro, renderizado OpenGL con Glow y cola en memoria. Sin anuncios, telemetría ni instalaciones automáticas.
 
-## Estado actual
+## Primer uso
 
-**Esqueleto inicial:** el repositorio contiene únicamente la estructura del workspace (`crates/core`, `crates/extractors`, `crates/cli`, `crates/gui`), módulos vacíos y configuración base de Cargo y CI/CD. La implementación de extractores, motor de descargas e interfaz está pendiente.
+1. Abre `linkpull.exe`. Necesitas [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/latest) para analizar y descargar. Instala también [FFmpeg](https://ffmpeg.org/download.html) si quieres combinar pistas, convertir a MP3 o incrustar subtítulos y portadas. Conserva `ffprobe.exe` junto a `ffmpeg.exe` si viene en tu distribución.
+2. En **Ajustes** selecciona los ejecutables de confianza o colócalos junto a la aplicación. LinkPull prueba primero las rutas manuales, luego la carpeta de la aplicación y finalmente las entradas absolutas del `PATH`. **Volver a buscar** repite la detección. Reinicia la aplicación si cambiaste el `PATH` de Windows.
+3. Pega un enlace HTTP o HTTPS con **Ctrl+V**. Pulsa **Enter** o **Analizar** para consultar el título, canal, duración, plataforma y resoluciones disponibles. Al cambiar el enlace se cancela el análisis anterior. Puedes descargar directamente si ya sabes qué preset usar.
+4. Selecciona un preset, elige la carpeta con **Ctrl+O** y pulsa **Descargar**. Repite para añadir elementos a la cola. **Esc** cierra los ajustes.
 
-## Estructura del workspace
-
-- `crates/core` (`linkpull-core`): modelos, cola de descargas, HTTP Range, HLS/DASH y muxer FFmpeg.
-- `crates/extractors` (`linkpull-extractors`): rasgos de extracción, registro de sitios y extractores.
-- `crates/cli` (`linkpull`): binario de línea de comandos.
-- `crates/gui` (`linkpull-gui`): binario de escritorio nativo.
-
-## Compilación con Cargo
+Si utilizas WinGet, los botones **Copiar winget** copian estos comandos para que puedas revisarlos y ejecutarlos tú mismo en una terminal.
 
 ```powershell
-# Verificación rápida de todo el workspace
-cargo check --workspace
-
-# Compilación de desarrollo
-cargo build --workspace
-
-# Compilación optimizada (LTO, codegen-units = 1, strip)
-cargo build --release --workspace
-
-# Ejecutar pruebas unitarias y de integración (omite tests de red #[ignore])
-cargo test --workspace
+winget install yt-dlp.yt-dlp
+winget install Gyan.FFmpeg
 ```
 
-## Assets pendientes
+## Calidad, listas y progreso
 
-La carpeta `assets/` contiene por ahora un marcador `.gitkeep`. Los recursos gráficos finales (`icon.ico`, `demo.gif`) se añadirán más adelante junto con la configuración de `crates/gui/build.rs`.
+- **Mejor calidad** prioriza la mejor combinación de pistas. Sin FFmpeg, el vídeo se limita a formatos con audio incluido y se da preferencia a MP4.
+- **1080p, 720p y 480p MP4** fijan un máximo. La resolución exacta elegida después del análisis sustituye ese límite. Si el proveedor carece del formato necesario, consulta el registro o vuelve a **Automática**.
+- **MP3** usa FFmpeg. **M4A / Original** prefiere una pista M4A y admite otro audio original si no existe. Las opciones de portada y subtítulos dependen del contenido y del contenedor final.
+- **Solo este vídeo** es la opción inicial. Si el enlace identifica únicamente una lista, se analiza y descarga el primer elemento. Marca **Toda la lista** para descargarla completa. Los botones del elemento de la cola actúan sobre el último archivo terminado y el registro conserva las últimas 24 líneas.
+- El porcentaje, el tamaño, la velocidad y el tiempo restante corresponden a la pista en curso. Pueden cambiar al pasar de vídeo a audio o al siguiente elemento de una lista. El símbolo ≈ identifica una estimación. Los valores desconocidos se omiten.
+- La cola procesa una descarga por defecto y permite dos desde **Ajustes**. Las solicitudes del mismo enlace y carpeta se procesan en serie. Cancelar o cerrar la aplicación detiene los procesos asociados y puede dejar archivos parciales para un reintento. Quitar una fila conserva los archivos del disco.
+
+## Configuración
+
+El destino inicial es la carpeta de descargas de Windows. LinkPull guarda las preferencias solo cuando las modificas. Con un archivo vacío llamado `portable` junto a `linkpull.exe`, usa `config.toml` en esa carpeta. En otro caso usa `%APPDATA%\linkpull\config.toml`.
+
+Las claves son `download_dir`, `default_preset`, `max_concurrent` (1 o 2) y, si se seleccionaron manualmente, `ytdlp_path` y `ffmpeg_path`. Los enlaces, la cola y los registros no se escriben en el archivo. Usa una carpeta portable de confianza, ya que puede contener programas que se ejecutan al comprobar sus versiones.
+
+## Compilar y probar
+
+En Windows con Rust estable, edición 2024, MSVC x64 y el SDK de Windows, abre **Developer PowerShell for VS 2022** en la raíz del repositorio. La versión comprobada localmente es Rust 1.100.1.
+
+```powershell
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release --locked --bin linkpull
+.\target\release\linkpull.exe
+```
+
+Las pruebas del núcleo son locales. La de integración utiliza su propio ejecutable como herramienta simulada para comprobar la comunicación por tuberías, el progreso, la concurrencia y la cancelación de procesos. La prueba de red de ejemplo del esqueleto permanece ignorada.
+
+El paquete `linkpull-core` contiene el motor y `linkpull-gui` genera `linkpull.exe`. Los paquetes `linkpull-cli` y `linkpull-extractors` se conservan como esqueleto para trabajo futuro. La publicación de Windows solo incluye la aplicación gráfica.

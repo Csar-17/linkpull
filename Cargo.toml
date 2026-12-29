@@ -1,6 +1,9 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = ["crates/*"]
+
+[workspace.dependencies]
+windows-sys = "0.61.2"
 
 [profile.release]
 lto = true

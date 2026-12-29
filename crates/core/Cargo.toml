@@ -6,4 +6,18 @@ description = "Núcleo de descarga, cola y muxing de medios para LinkPull"
 license = "MIT"
 
 [dependencies]
-# Crates previstos: reqwest, tokio, serde, serde_json, thiserror
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+url = "2.5.9"
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation", "Win32_Security", "Win32_System_Com",
+    "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_Shell",
+] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[[test]]
+name = "offline"
+harness = false

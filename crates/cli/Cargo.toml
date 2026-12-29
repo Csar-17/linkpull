@@ -6,7 +6,7 @@ description = "Interfaz de línea de comandos para LinkPull"
 license = "MIT"
 
 [[bin]]
-name = "linkpull"
+name = "linkpull-cli"
 path = "src/main.rs"
 
 [dependencies]

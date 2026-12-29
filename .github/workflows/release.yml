@@ -24,20 +24,18 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Build workspace release binaries
-        run: cargo build --release --workspace --target x86_64-pc-windows-msvc
+      - name: Build LinkPull
+        run: cargo build --release --locked --bin linkpull --target x86_64-pc-windows-msvc
 
       - name: Upload executable artifacts
         uses: actions/upload-artifact@v4
         with:
           name: linkpull-windows-x86_64
-          path: |
-            target/x86_64-pc-windows-msvc/release/linkpull.exe
-            target/x86_64-pc-windows-msvc/release/linkpull-gui.exe
+          path: target/x86_64-pc-windows-msvc/release/linkpull.exe
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            target/x86_64-pc-windows-msvc/release/linkpull.exe
-            target/x86_64-pc-windows-msvc/release/linkpull-gui.exe
+          files: target/x86_64-pc-windows-msvc/release/linkpull.exe
+          fail_on_unmatched_files: true

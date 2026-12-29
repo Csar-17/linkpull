@@ -1,9 +1,31 @@
-//! Punto de entrada binario de la aplicación de escritorio LinkPull GUI.
-
-use linkpull_core as _;
-use linkpull_extractors as _;
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
-mod views;
+mod windows;
 
-fn main() {}
+use eframe::egui;
+
+fn main() -> eframe::Result {
+    let icon = egui::IconData {
+        rgba: include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")).to_vec(),
+        width: 64,
+        height: 64,
+    };
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("LinkPull v0.1")
+            .with_inner_size([920.0, 690.0])
+            .with_min_inner_size([740.0, 520.0])
+            .with_icon(icon.clone()),
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "LinkPull",
+        options,
+        Box::new(move |cc| {
+            windows::set_icon(cc);
+            Ok(Box::new(app::App::new(&cc.egui_ctx, icon)))
+        }),
+    )
+}

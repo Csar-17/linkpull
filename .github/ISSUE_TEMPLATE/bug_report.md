@@ -10,12 +10,12 @@ assignees: ''
 Describe qué ocurrió al intentar extraer, descargar o muxear el enlace.
 
 ## Pasos para reproducir
-1. Ejecuta `linkpull` o abre `linkpull-gui` con...
+1. Abre `linkpull.exe`.
 2. Introduce el enlace o configuración...
 3. Observa el error.
 
 ## Entorno
 - Sistema operativo: Windows 10 / 11
-- Interfaz usada: CLI / GUI
 - Versión o commit:
-- Disponibilidad de FFmpeg en PATH (si aplica):
+- Estado y versiones de yt-dlp y ffmpeg en Ajustes:
+- Preset y opciones de descarga:
