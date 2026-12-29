@@ -22,7 +22,7 @@ winget install Gyan.FFmpeg
 - **1080p, 720p y 480p MP4** fijan un máximo. La resolución exacta elegida después del análisis sustituye ese límite. Si el proveedor carece del formato necesario, consulta el registro o vuelve a **Automática**.
 - **MP3** usa FFmpeg. **M4A / Original** prefiere una pista M4A y admite otro audio original si no existe. Las opciones de portada y subtítulos dependen del contenido y del contenedor final.
 - **Solo este vídeo** es la opción inicial. Si el enlace identifica únicamente una lista, se analiza y descarga el primer elemento. Marca **Toda la lista** para descargarla completa. Los botones del elemento de la cola actúan sobre el último archivo terminado y el registro conserva las últimas 24 líneas.
-- El porcentaje, el tamaño, la velocidad y el tiempo restante corresponden a la pista en curso. Pueden cambiar al pasar de vídeo a audio o al siguiente elemento de una lista. El símbolo ≈ identifica una estimación. Los valores desconocidos se omiten.
+- Durante la descarga, el progreso corresponde a la pista en curso. El símbolo ≈ identifica una estimación. Durante la combinación se ocultan las cifras de la última pista. Al terminar se muestra el tamaño del archivo final en disco si está disponible. Si descargaste sin analizar, la tarjeta muestra el nombre del archivo y puedes consultar el enlace al pasar el cursor sobre él.
 - La cola procesa una descarga por defecto y permite dos desde **Ajustes**. Las solicitudes del mismo enlace y carpeta se procesan en serie. Cancelar o cerrar la aplicación detiene los procesos asociados y puede dejar archivos parciales para un reintento. Quitar una fila conserva los archivos del disco.
 
 ## Configuración

@@ -54,8 +54,9 @@ fn fixture(args: &[String]) {
     } else {
         let dir = &args[args.iter().position(|a| a == "-P").unwrap() + 1];
         let file = Path::new(dir).join("vídeo & sonido.mp4");
-        fs::write(&file, []).unwrap();
+        fs::File::create(&file).unwrap().set_len(2_621_440).unwrap();
         eprintln!("LP_PROGRESS|avc1|100|NA|0|10485760|NA");
+        eprintln!("LP_PROGRESS|none|100|NA|0|3670016|NA");
         eprintln!("LP_POST|Merger|started");
         println!("LP_FILE|{}", serde_json::to_string(&file).unwrap());
     }
@@ -89,12 +90,8 @@ fn exercise_queue() {
     });
     let dir = temp.path().join("salida de prueba");
     for name in ["slow", "ok", "error"] {
-        queue.add(
-            format!("https://example.invalid/{name}"),
-            name.into(),
-            dir.clone(),
-            Options::default(),
-        );
+        let link = format!("https://example.invalid/{name}");
+        queue.add(link.clone(), link, dir.clone(), Options::default());
     }
     let wait_for = |queue: &mut Queue, index: usize, phase: Phase, limit| {
         let start = Instant::now();
@@ -112,6 +109,8 @@ fn exercise_queue() {
     assert_eq!(queue.items[0].progress.percent, Some(23.5));
     assert_eq!(queue.items[1].phase, Phase::Queued);
     wait_for(&mut queue, 1, Phase::Complete, 2);
+    assert_eq!(queue.items[1].card_title(), "vídeo & sonido.mp4");
+    assert_eq!(queue.items[1].progress.size_mib, Some(2.5));
     assert_eq!(
         queue.items[1].file.as_deref(),
         Some(dir.join("vídeo & sonido.mp4").as_path())

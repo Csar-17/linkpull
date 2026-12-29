@@ -18,6 +18,8 @@ use std::{
     thread,
 };
 
+const MIB: f64 = 1_048_576.0;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {
     Queued,
@@ -69,7 +71,7 @@ enum Event {
     File(PathBuf),
     Log(String),
     Error(String),
-    Done(Result<(), String>),
+    Done(Result<Option<u64>, String>),
 }
 
 fn number(s: &str) -> Option<f64> {
@@ -80,7 +82,6 @@ fn number(s: &str) -> Option<f64> {
 }
 
 fn parse_line(line: &str) -> Event {
-    const MIB: f64 = 1_048_576.0;
     let fields: Vec<_> = line.split('|').collect();
     match fields.as_slice() {
         ["LP_PROGRESS", codec, pct, speed, eta, size, estimate] => {
@@ -115,9 +116,14 @@ fn parse_line(line: &str) -> Event {
     }
 }
 
-fn read_lines(stream: impl Read, dir: &Path, notify: &impl Fn(Event)) -> Result<(), String> {
+fn read_lines(
+    stream: impl Read,
+    dir: &Path,
+    notify: &impl Fn(Event),
+) -> Result<Option<PathBuf>, String> {
     let mut reader = BufReader::new(stream);
     let mut bytes = Vec::new();
+    let mut last_file = None;
     loop {
         bytes.clear();
         if reader
@@ -134,7 +140,10 @@ fn read_lines(stream: impl Read, dir: &Path, notify: &impl Fn(Event)) -> Result<
         }
         match parse_line(line) {
             Event::File(path) => match media_file(dir, &path) {
-                Some(path) => notify(Event::File(path)),
+                Some(path) => {
+                    last_file = Some(path.clone());
+                    notify(Event::File(path));
+                }
                 None => notify(Event::Error(
                     "Archivo fuera del destino, ausente o de tipo no permitido.".into(),
                 )),
@@ -142,7 +151,14 @@ fn read_lines(stream: impl Read, dir: &Path, notify: &impl Fn(Event)) -> Result<
             event => notify(event),
         }
     }
-    Ok(())
+    Ok(last_file)
+}
+
+fn final_size(path: &Path) -> Option<u64> {
+    fs::metadata(path)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
 }
 
 fn run(
@@ -150,7 +166,7 @@ fn run(
     mut cmd: Command,
     dir: &Path,
     notify: &(impl Fn(Event) + Sync),
-) -> Result<(), String> {
+) -> Result<Option<u64>, String> {
     fs::create_dir_all(dir).map_err(|e| format!("No se pudo crear la carpeta. {e}"))?;
     let mut child = job
         .spawn(&mut cmd)
@@ -160,12 +176,14 @@ fn run(
     let result = thread::scope(|scope| {
         let err = scope.spawn(|| read_lines(stderr, dir, notify));
         let out = read_lines(stdout, dir, notify);
-        err.join().unwrap().and(out)
+        let err = err.join().unwrap();
+        Ok::<_, String>(out?.or(err?))
     });
     let status = child.wait().map_err(|e| e.to_string())?;
-    result?;
+    let last_file = result?;
     if status.success() {
-        Ok(())
+        // Medir tras el cierre de yt-dlp, fuera del hilo de la interfaz.
+        Ok(last_file.as_deref().and_then(final_size))
     } else {
         Err(format!("yt-dlp terminó con {status}."))
     }
@@ -187,6 +205,17 @@ pub struct Item {
 }
 
 impl Item {
+    pub fn card_title(&self) -> &str {
+        if self.title != self.link && !self.title.trim().is_empty() {
+            return &self.title;
+        }
+        self.file
+            .as_deref()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .unwrap_or(&self.link)
+    }
+
     fn log(&mut self, line: String) {
         if self.log.len() == 24 {
             self.log.pop_front();
@@ -209,8 +238,8 @@ impl Item {
             }
             Event::Phase(phase) => {
                 self.phase = phase;
-                self.progress.speed_mib = None;
-                self.progress.eta = None;
+                // Las cifras de la última pista no describen el trabajo de ffmpeg.
+                self.progress = Progress::default();
             }
             Event::File(path) => {
                 self.log(path.display().to_string());
@@ -238,7 +267,11 @@ impl Item {
                     }
                 } else {
                     self.phase = Phase::Complete;
-                    self.progress.percent = Some(100.0);
+                    self.progress = Progress {
+                        percent: Some(100.0),
+                        size_mib: result.ok().flatten().map(|bytes| bytes as f64 / MIB),
+                        ..Progress::default()
+                    };
                 }
                 self.progress.speed_mib = None;
                 self.progress.eta = None;
@@ -406,6 +439,80 @@ mod tests {
     }
 
     #[test]
+    fn merge_hides_track_sizes_and_completion_uses_the_file_on_disk() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("Prueba [616+140].mp4");
+        let mut queue = Queue::new(|| {});
+        queue.add(
+            "https://example.com".into(),
+            "Prueba".into(),
+            temp.path().into(),
+            Options::default(),
+        );
+        let item = &mut queue.items[0];
+        item.update(parse_line("LP_PROGRESS|vp9|100|NA|0|49912218|NA"));
+        item.update(parse_line("LP_PROGRESS|none|100|1048576|0|NA|3670016"));
+        assert_eq!(item.progress.size_mib, Some(3.5));
+        assert!(item.progress.estimated);
+        item.update(parse_line("LP_POST|Merger|started"));
+        assert_eq!(item.phase, Phase::Merging);
+        assert_eq!(item.progress, Progress::default());
+
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(53_608_448)
+            .unwrap();
+        item.update(Event::File(path.clone()));
+        item.update(Event::Done(Ok(final_size(&path))));
+        assert_eq!(item.phase, Phase::Complete);
+        assert_eq!(item.progress.percent, Some(100.0));
+        assert_eq!(item.progress.size_mib, Some(51.125));
+        assert!(!item.progress.estimated);
+        assert_eq!(item.card_title(), "Prueba");
+    }
+
+    #[test]
+    fn direct_download_uses_filename_and_keeps_link_for_tooltip() {
+        let link = "https://youtu.be/example";
+        let mut queue = Queue::new(|| {});
+        queue.add(
+            link.into(),
+            link.into(),
+            r"C:\Media".into(),
+            Options::default(),
+        );
+        let item = &mut queue.items[0];
+        assert_eq!(item.card_title(), link);
+        item.update(Event::File(r"C:\Media\Vídeo & audio [616+140].mp4".into()));
+        assert_eq!(item.card_title(), "Vídeo & audio [616+140].mp4");
+        assert_eq!(item.link, link);
+        item.update(Event::Done(Ok(None)));
+        assert_eq!(item.card_title(), "Vídeo & audio [616+140].mp4");
+        item.retry();
+        assert_eq!(item.card_title(), link);
+    }
+
+    #[test]
+    fn missing_final_metadata_does_not_reuse_the_last_estimate() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("audio.mp3");
+        let mut queue = Queue::new(|| {});
+        queue.add(
+            "https://example.com".into(),
+            "Audio".into(),
+            temp.path().into(),
+            Options::default(),
+        );
+        let item = &mut queue.items[0];
+        item.update(parse_line("LP_PROGRESS|none|100|NA|0|NA|3670016"));
+        item.update(Event::File(path.clone()));
+        item.update(Event::Done(Ok(final_size(&path))));
+        assert_eq!(item.phase, Phase::Complete);
+        assert_eq!(item.progress.size_mib, None);
+        assert!(!item.progress.estimated);
+    }
+
+    #[test]
     fn cancel_retry_and_error_are_distinct_from_completion() {
         let mut queue = Queue::new(|| {});
         queue.add(
@@ -429,8 +536,9 @@ mod tests {
         assert_eq!(item.phase, Phase::Error);
         item.retry();
         item.update(Event::File("video.mp4".into()));
-        item.update(Event::Done(Ok(())));
+        item.update(Event::Done(Ok(None)));
         assert_eq!(item.phase, Phase::Complete);
         assert_eq!(item.progress.percent, Some(100.0));
+        assert_eq!(item.progress.size_mib, None);
     }
 }

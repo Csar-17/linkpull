@@ -65,8 +65,10 @@ impl App {
             ui.push_id(item.id, |ui| {
                 card().inner_margin(14).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(Label::new(RichText::new(&item.title).strong().size(15.0)).truncate())
-                        .on_hover_text(&item.link);
+                    ui.add(
+                        Label::new(RichText::new(item.card_title()).strong().size(15.0)).truncate(),
+                    )
+                    .on_hover_text(&item.link);
                     progress(ui, item);
                     if let Some(error) = &item.error {
                         ui.add(Label::new(RichText::new(error).color(RED)).wrap());
@@ -169,6 +171,9 @@ fn progress(ui: &mut Ui, item: &Item) {
             ui.label(caption(&format!("ETA {}", clock(eta))));
         }
     });
+    if matches!(item.phase, Phase::Merging | Phase::Processing) {
+        return;
+    }
     ui.add(
         ProgressBar::new(p.percent.unwrap_or_default() / 100.0)
             .animate(false)
